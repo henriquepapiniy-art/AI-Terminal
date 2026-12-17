@@ -1,0 +1,201 @@
+use reqwest::Client;
+use serde_json::{Value, json};
+use std::{
+    env, fs,
+    io::{self, Write},
+    path::{Component, Path, PathBuf},
+};
+
+fn input(prompt: &str) -> io::Result<String> {
+    print!("{prompt}");
+    io::stdout().flush()?;
+    let mut s = String::new();
+    io::stdin().read_line(&mut s)?;
+    Ok(s.trim_end().to_string())
+}
+
+fn workspace() -> io::Result<PathBuf> {
+    let p = PathBuf::from("workspace");
+    fs::create_dir_all(&p)?;
+    p.canonicalize()
+}
+
+fn safe_target(root: &Path, rel: &str, must_exist: bool) -> io::Result<PathBuf> {
+    let p = Path::new(rel);
+    if p.as_os_str().is_empty()
+        || p.is_absolute()
+        || p.components().any(|c| !matches!(c, Component::Normal(_)))
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Use um caminho relativo simples dentro de workspace/; '..' e caminhos absolutos não são permitidos.",
+        ));
+    }
+    let joined = root.join(p);
+    if must_exist {
+        let real = joined.canonicalize()?;
+        if !real.starts_with(root) || !real.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "O arquivo precisa estar dentro de workspace/.",
+            ));
+        }
+        Ok(real)
+    } else {
+        let parent = joined
+            .parent()
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Caminho inválido"))?;
+        let real_parent = parent.canonicalize()?;
+        if !real_parent.starts_with(root) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "A pasta precisa estar dentro de workspace/.",
+            ));
+        }
+        if joined.exists() {
+            let real = joined.canonicalize()?;
+            if !real.starts_with(root) || !real.is_file() {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "Destino não permitido.",
+                ));
+            }
+            return Ok(real);
+        }
+        Ok(real_parent.join(joined.file_name().unwrap()))
+    }
+}
+
+fn help() {
+    println!(
+        "\nComandos locais:\n  /help                 mostrar ajuda\n  /files                listar arquivos em workspace/\n  /read CAMINHO         ler arquivo de workspace/\n  /write CAMINHO        criar/substituir arquivo (pede confirmação)\n  /exit                 sair\n\nQualquer outra linha é enviada ao modelo configurado.\n"
+    );
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let key = env::var("AI_TERMINAL_API_KEY").unwrap_or_default();
+    let model = env::var("AI_TERMINAL_MODEL").unwrap_or_default();
+    let base =
+        env::var("AI_TERMINAL_BASE_URL").unwrap_or_else(|_| "https://api.openai.com/v1".into());
+    if key.is_empty() || model.is_empty() {
+        eprintln!(
+            "Configuração ausente. Defina AI_TERMINAL_API_KEY e AI_TERMINAL_MODEL.\nExemplo:\n  export AI_TERMINAL_API_KEY='sua-chave'\n  export AI_TERMINAL_MODEL='nome-do-modelo'\n  export AI_TERMINAL_BASE_URL='https://api.openai.com/v1'"
+        );
+        return Ok(());
+    }
+    let endpoint = format!("{}/chat/completions", base.trim_end_matches('/'));
+    let client = Client::new();
+    let root = workspace()?;
+    let mut history: Vec<Value> = vec![
+        json!({"role":"system","content":"Você é o AI-Terminal, um assistente técnico objetivo. Explique comandos antes de sugerir seu uso. Você não executa comandos nem altera arquivos por conta própria; o usuário controla as ações locais pelos comandos explícitos do aplicativo."}),
+    ];
+    println!("AI-Terminal 0.1.0 | workspace: {}", root.display());
+    println!("Modelo: {model} | Digite /help para comandos.\n");
+    loop {
+        let line = input("você> ")?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed == "/exit" {
+            break;
+        }
+        if trimmed == "/help" {
+            help();
+            continue;
+        }
+        if trimmed == "/files" {
+            for entry in fs::read_dir(&root)? {
+                let e = entry?;
+                println!(
+                    "{}{}",
+                    e.file_name().to_string_lossy(),
+                    if e.file_type()?.is_dir() { "/" } else { "" }
+                );
+            }
+            continue;
+        }
+        if let Some(rel) = trimmed.strip_prefix("/read ") {
+            match safe_target(&root, rel.trim(), true).and_then(fs::read_to_string) {
+                Ok(content) => println!("\n{content}\n"),
+                Err(e) => eprintln!("Não foi possível ler: {e}"),
+            }
+            continue;
+        }
+        if let Some(rel) = trimmed.strip_prefix("/write ") {
+            let rel = rel.trim();
+            match safe_target(&root, rel, false) {
+                Ok(path) => {
+                    let confirm = input(&format!(
+                        "Confirma criar/substituir workspace/{rel}? [s/N] "
+                    ))?;
+                    if confirm.eq_ignore_ascii_case("s") || confirm.eq_ignore_ascii_case("sim") {
+                        let content = input("Conteúdo (uma linha): ")?;
+                        match fs::write(path, content) {
+                            Ok(()) => println!("Arquivo salvo."),
+                            Err(e) => eprintln!("Erro ao salvar: {e}"),
+                        }
+                    } else {
+                        println!("Cancelado.");
+                    }
+                }
+                Err(e) => eprintln!("Destino não permitido: {e}"),
+            }
+            continue;
+        }
+        if trimmed.starts_with('/') {
+            println!("Comando desconhecido. Digite /help.");
+            continue;
+        }
+
+        history.push(json!({"role":"user","content":line}));
+        let response = client
+            .post(&endpoint)
+            .bearer_auth(&key)
+            .json(&json!({"model":model,"messages":history,"temperature":0.4}))
+            .send()
+            .await;
+        match response {
+            Ok(resp) => {
+                let status = resp.status();
+                let body: Value = match resp.json().await {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("Resposta inválida da API: {e}");
+                        history.pop();
+                        continue;
+                    }
+                };
+                if !status.is_success() {
+                    let msg = body
+                        .pointer("/error/message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("A API retornou um erro.");
+                    eprintln!("Erro HTTP {status}: {msg}");
+                    history.pop();
+                    continue;
+                }
+                if let Some(answer) = body
+                    .pointer("/choices/0/message/content")
+                    .and_then(Value::as_str)
+                {
+                    println!("\nAI> {answer}\n");
+                    history.push(json!({"role":"assistant","content":answer}));
+                    if history.len() > 25 {
+                        history.drain(1..3);
+                    }
+                } else {
+                    eprintln!("A API não retornou conteúdo de texto.");
+                    history.pop();
+                }
+            }
+            Err(e) => {
+                eprintln!("Falha de conexão: {e}");
+                history.pop();
+            }
+        }
+    }
+    println!("AI-Terminal encerrado.");
+    Ok(())
+}
