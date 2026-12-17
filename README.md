@@ -1,35 +1,52 @@
 # AI-Terminal
 
-Agente de conversa em Rust para Termux e Linux. Usa uma API de chat compatível com o formato OpenAI Chat Completions; o modelo e o provedor são configurados pelo usuário.
+Agente de conversa em Rust para Termux e Linux. O mesmo aplicativo pode conversar com **APIs externas** ou com um **servidor de IA local**, usando endpoints compatíveis com OpenAI Chat Completions. Você escolhe o provedor por variável de ambiente; não precisa manter dois projetos.
 
 ## Requisitos
 
 - Rust/Cargo (1.85 ou mais recente)
-- Uma chave de API válida de um provedor compatível
-- Conexão com a internet para conversar com o modelo
+- Um provedor de IA compatível com `/chat/completions`
+- Internet para APIs externas; para IA local, um servidor de modelo ativo no dispositivo ou em outro computador da rede
 
-## Instalação e execução
+## Instalação
 
 ```bash
 git clone https://github.com/henriquepapiniy-art/AI-Terminal.git
 cd AI-Terminal
-cargo run --release
 ```
 
-Configure antes de iniciar (substitua pelos dados fornecidos pelo seu provedor):
+## Opção 1: API externa
 
 ```bash
+export AI_TERMINAL_PROVIDER=api
 export AI_TERMINAL_BASE_URL='https://api.openai.com/v1'
 export AI_TERMINAL_MODEL='SEU_MODELO_COMPATIVEL'
 export AI_TERMINAL_API_KEY='SUA_CHAVE'
 cargo run --release
 ```
 
-Não coloque chaves no código, no README ou em commits. A variável de ambiente é usada apenas no processo atual.
+## Opção 2: IA local com Ollama
+
+Inicie o Ollama e baixe/prepare um modelo compatível no dispositivo ou computador que hospedará a IA. Com o servidor local ativo:
+
+```bash
+export AI_TERMINAL_PROVIDER=local
+export AI_TERMINAL_BASE_URL='http://127.0.0.1:11434/v1'
+export AI_TERMINAL_MODEL='llama3.2'
+unset AI_TERMINAL_API_KEY
+cargo run --release
+```
+
+A porta padrão acima é a interface compatível com OpenAI do Ollama. Para `llama.cpp` ou outro servidor compatível, informe a URL-base correspondente em `AI_TERMINAL_BASE_URL`. Se o modelo estiver em outro computador, use o endereço desse computador em vez de `127.0.0.1`; mantenha o servidor protegido e não o exponha diretamente à internet.
+
+No modo `local`, `AI_TERMINAL_API_KEY` é opcional e nenhum cabeçalho de autenticação é enviado quando a variável está vazia. No modo `api`, a chave é obrigatória. O padrão, quando `AI_TERMINAL_PROVIDER` não é definido, é `api`.
+
+> Observação: o AI-Terminal conecta-se ao servidor local; ele não instala nem inicia automaticamente o runtime/modelo. Rodar modelos no próprio celular depende da memória e capacidade do aparelho. Também é possível usar o celular como cliente de um modelo hospedado em um PC na mesma rede.
 
 ## Comandos
 
 - `/help`: ajuda
+- `/provider`: mostra provedor, modelo e endpoint ativos (nunca mostra a chave)
 - `/files`: lista o primeiro nível de `workspace/`
 - `/read arquivo.txt`: lê um arquivo dentro de `workspace/`
 - `/write arquivo.txt`: pede confirmação antes de criar/substituir um arquivo
@@ -37,6 +54,10 @@ Não coloque chaves no código, no README ou em commits. A variável de ambiente
 
 O aplicativo não executa comandos de shell. A leitura e a escrita ficam restritas ao diretório `workspace/`; a escrita exige confirmação. Este é um MVP: ainda não possui chamadas de ferramentas autônomas, memória persistente nem instalador de um comando.
 
+## Segurança
+
+Não coloque chaves no código, no README ou em commits. Configure-as apenas no ambiente local. Para servidores locais em rede, use uma rede confiável e autenticação/firewall quando disponíveis.
+
 ## Limitações
 
-A compatibilidade depende do provedor oferecer um endpoint `/chat/completions` e aceitar o formato de mensagens. Custos, limites e disponibilidade dependem do provedor e do modelo escolhido.
+A compatibilidade depende do servidor oferecer `/chat/completions` e aceitar o formato de mensagens. Custos, limites e disponibilidade das APIs dependem do provedor e do modelo escolhido.

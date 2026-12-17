@@ -68,20 +68,37 @@ fn safe_target(root: &Path, rel: &str, must_exist: bool) -> io::Result<PathBuf> 
 
 fn help() {
     println!(
-        "\nComandos locais:\n  /help                 mostrar ajuda\n  /files                listar arquivos em workspace/\n  /read CAMINHO         ler arquivo de workspace/\n  /write CAMINHO        criar/substituir arquivo (pede confirmação)\n  /exit                 sair\n\nQualquer outra linha é enviada ao modelo configurado.\n"
+        "\nComandos locais:\n  /help                 mostrar ajuda\n  /provider             mostrar provedor e endpoint ativos\n  /files                listar arquivos em workspace/\n  /read CAMINHO         ler arquivo de workspace/\n  /write CAMINHO        criar/substituir arquivo (pede confirmação)\n  /exit                 sair\n\nQualquer outra linha é enviada ao modelo configurado.\n"
     );
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let provider = env::var("AI_TERMINAL_PROVIDER").unwrap_or_else(|_| "api".into());
+    let provider = provider.to_ascii_lowercase();
+    if provider != "api" && provider != "local" {
+        eprintln!("AI_TERMINAL_PROVIDER deve ser 'api' ou 'local'.");
+        return Ok(());
+    }
     let key = env::var("AI_TERMINAL_API_KEY").unwrap_or_default();
     let model = env::var("AI_TERMINAL_MODEL").unwrap_or_default();
-    let base =
-        env::var("AI_TERMINAL_BASE_URL").unwrap_or_else(|_| "https://api.openai.com/v1".into());
-    if key.is_empty() || model.is_empty() {
-        eprintln!(
-            "Configuração ausente. Defina AI_TERMINAL_API_KEY e AI_TERMINAL_MODEL.\nExemplo:\n  export AI_TERMINAL_API_KEY='sua-chave'\n  export AI_TERMINAL_MODEL='nome-do-modelo'\n  export AI_TERMINAL_BASE_URL='https://api.openai.com/v1'"
-        );
+    let default_base = if provider == "local" {
+        "http://127.0.0.1:11434/v1"
+    } else {
+        "https://api.openai.com/v1"
+    };
+    let base = env::var("AI_TERMINAL_BASE_URL").unwrap_or_else(|_| default_base.into());
+    if model.is_empty() || (provider == "api" && key.is_empty()) {
+        eprintln!("Configuração incompleta para o provedor '{provider}'.");
+        if provider == "local" {
+            eprintln!(
+                "Defina AI_TERMINAL_MODEL. Exemplo: export AI_TERMINAL_MODEL='llama3.2'\nO servidor local deve estar ativo em {base} (padrão: Ollama). Não é necessária chave de API."
+            );
+        } else {
+            eprintln!(
+                "Defina AI_TERMINAL_MODEL e AI_TERMINAL_API_KEY. Exemplo: export AI_TERMINAL_MODEL='SEU_MODELO'\nexport AI_TERMINAL_API_KEY='SUA_CHAVE'"
+            );
+        }
         return Ok(());
     }
     let endpoint = format!("{}/chat/completions", base.trim_end_matches('/'));
@@ -91,7 +108,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         json!({"role":"system","content":"Você é o AI-Terminal, um assistente técnico objetivo. Explique comandos antes de sugerir seu uso. Você não executa comandos nem altera arquivos por conta própria; o usuário controla as ações locais pelos comandos explícitos do aplicativo."}),
     ];
     println!("AI-Terminal 0.1.0 | workspace: {}", root.display());
-    println!("Modelo: {model} | Digite /help para comandos.\n");
+    println!("Provedor: {provider} | Modelo: {model} | Endpoint: {base}");
+    println!("Digite /help para comandos.\n");
     loop {
         let line = input("você> ")?;
         let trimmed = line.trim();
@@ -103,6 +121,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         if trimmed == "/help" {
             help();
+            continue;
+        }
+        if trimmed == "/provider" {
+            println!("Provedor: {provider} | Modelo: {model} | Endpoint: {base}");
+            println!(
+                "Autenticação: {}",
+                if key.is_empty() {
+                    "sem chave (modo local)"
+                } else {
+                    "chave configurada"
+                }
+            );
             continue;
         }
         if trimmed == "/files" {
@@ -150,12 +180,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         history.push(json!({"role":"user","content":line}));
-        let response = client
+        let mut request = client
             .post(&endpoint)
-            .bearer_auth(&key)
-            .json(&json!({"model":model,"messages":history,"temperature":0.4}))
-            .send()
-            .await;
+            .json(&json!({"model":model,"messages":history,"temperature":0.4}));
+        if !key.is_empty() {
+            request = request.bearer_auth(&key);
+        }
+        let response = request.send().await;
         match response {
             Ok(resp) => {
                 let status = resp.status();
