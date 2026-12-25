@@ -1,4 +1,10 @@
-/target/
+.gradle/
+**/build/
+**/.gradle/
+local.properties
+*.iml
+.idea/
+target/
 .env
 .env.*
 !.env.example
