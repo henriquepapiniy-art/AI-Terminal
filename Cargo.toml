@@ -8,7 +8,7 @@ license = "MIT"
 [lib]
 name = "astra_core"
 path = "src/lib.rs"
-crate-type = ["rlib"]
+crate-type = ["rlib", "cdylib"]
 
 [[bin]]
 name = "astra-legacy-cli"
@@ -21,3 +21,4 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml = "0.9"
 rpassword = "7"
+jni = "0.21"

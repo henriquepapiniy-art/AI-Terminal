@@ -333,3 +333,75 @@ fn chat_validation(
     }
     Ok(())
 }
+
+/// JNI bridge used by the Android app. Network work runs on a Rust Tokio runtime
+/// on the calling IO dispatcher; no secret is persisted by this library.
+#[cfg(target_os = "android")]
+mod android_jni {
+    use super::{chat, ApiProtocol, ChatMessage, ProviderConfig};
+    use jni::objects::{JClass, JString};
+    use jni::sys::jstring;
+    use jni::JNIEnv;
+
+    #[no_mangle]
+    pub extern "system" fn Java_dev_astrarustai_app_RustBridge_nativeChat(
+        mut env: JNIEnv,
+        _class: JClass,
+        base_url: JString,
+        model: JString,
+        api_key: JString,
+        messages_json: JString,
+    ) -> jstring {
+        let result = (|| -> Result<String, String> {
+            let base_url: String = env.get_string(&base_url).map_err(|e| e.to_string())?.into();
+            let model: String = env.get_string(&model).map_err(|e| e.to_string())?.into();
+            let api_key: String = env.get_string(&api_key).map_err(|e| e.to_string())?.into();
+            let messages_json: String = env
+                .get_string(&messages_json)
+                .map_err(|e| e.to_string())?
+                .into();
+            let messages: Vec<ChatMessage> = serde_json::from_str(&messages_json)
+                .map_err(|e| format!("Histórico inválido: {e}"))?;
+            let provider = ProviderConfig {
+                id: "android-configured".into(),
+                display_name: "Configured provider".into(),
+                base_url,
+                models: vec![model.clone()],
+                protocol: ApiProtocol::OpenAiChatCompletions,
+                key_env: if api_key.is_empty() {
+                    None
+                } else {
+                    Some("ANDROID_KEYSTORE".into())
+                },
+            };
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|e| e.to_string())?;
+            let client = reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(90))
+                .build()
+                .map_err(|e| e.to_string())?;
+            runtime
+                .block_on(chat(
+                    &client,
+                    &provider,
+                    &model,
+                    if api_key.is_empty() {
+                        None
+                    } else {
+                        Some(api_key.as_str())
+                    },
+                    &messages,
+                ))
+                .map_err(|e| e.to_string())
+        })();
+        let output = match result {
+            Ok(text) => text,
+            Err(error) => format!("ERRO: {error}"),
+        };
+        env.new_string(output)
+            .map(|s| s.into_raw())
+            .unwrap_or(std::ptr::null_mut())
+    }
+}
