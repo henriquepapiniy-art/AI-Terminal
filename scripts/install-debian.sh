@@ -9,7 +9,7 @@ info(){ echo "[AI-Terminal] $*"; }
 command -v apt-get >/dev/null 2>&1 || fail "Use este instalador em Debian/Ubuntu."
 info "Instalando ferramentas de compilação..."
 sudo apt-get update
-sudo apt-get install -y git gh curl build-essential pkg-config libssl-dev libsqlite3-dev rustc cargo
+sudo apt-get install -y git gh curl build-essential pkg-config libssl-dev libsqlite3-dev rustc cargo nodejs npm
 if ! gh auth status >/dev/null 2>&1; then gh auth login; fi
 gh auth setup-git
 if [[ -d "$DEST/.git" ]]; then
