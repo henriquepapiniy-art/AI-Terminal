@@ -1,0 +1,13 @@
+[package]
+name = "ai-terminal-core"
+version = "0.1.0"
+edition = "2024"
+description = "Núcleo híbrido de roteamento e memória persistente do AI-Terminal"
+license = "MIT"
+
+[dependencies]
+rusqlite = { version = "0.38", features = ["bundled"] }
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
