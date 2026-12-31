@@ -113,6 +113,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let endpoint = format!("{}/chat/completions", base.trim_end_matches('/'));
     let client = Client::new();
     let root = workspace()?;
+    let data_dir = env::var_os("AI_TERMINAL_DATA_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/share/ai-terminal"));
+    fs::create_dir_all(&data_dir)?;
+    let memory = MemoryStore::open(data_dir.join("memory.sqlite3"))?;
     let mut history: Vec<Value> = vec![
         json!({"role":"system","content":"Você é o AI-Terminal, um assistente técnico objetivo. Explique comandos antes de sugerir seu uso. Você não executa comandos nem altera arquivos por conta própria; o usuário controla as ações locais pelos comandos explícitos do aplicativo."}),
     ];
@@ -188,7 +193,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             continue;
         }
 
-        history.push(json!({"role":"user","content":line}));\n        memory.save_message("default", "user", &line)?;
+        history.push(json!({"role":"user","content":line}));
+        memory.save_message("default", "user", &line)?;\n        memory.save_message("default", "user", &line)?;
         let mut request = client
             .post(&endpoint)
             .json(&json!({"model":model,"messages":history,"temperature":0.4}));
@@ -221,7 +227,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .and_then(Value::as_str)
                 {
                     println!("\nAI> {answer}\n");
-                    history.push(json!({"role":"assistant","content":answer}));\n                    memory.save_message("default", "assistant", answer)?;
+                    history.push(json!({"role":"assistant","content":answer}));
+                    memory.save_message("default", "assistant", answer)?;\n                    memory.save_message("default", "assistant", answer)?;
                     if history.len() > 25 {
                         history.drain(1..3);
                     }
