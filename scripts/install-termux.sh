@@ -53,10 +53,12 @@ if [[ -d "$INSTALL_DIR/.git" ]]; then
   git -C "$INSTALL_DIR" fetch origin "feat/hybrid-ai-core"
   git -C "$INSTALL_DIR" checkout "feat/hybrid-ai-core"
   git -C "$INSTALL_DIR" pull --ff-only origin "feat/hybrid-ai-core"
-elif [[ ! -d "$INSTALL_DIR" ]]; then
+elif [[ -f "$INSTALL_DIR/Cargo.toml" && -f "$INSTALL_DIR/scripts/install-termux.sh" ]]; then
+  info "Usando os arquivos AI-Terminal já baixados do arquivo público."
+elif [[ ! -e "$INSTALL_DIR" ]]; then
   download_archive "$REPO_ARCHIVE" "$INSTALL_DIR" "AI-Terminal"
 else
-  fail "$INSTALL_DIR existe, mas não é um clone Git. Faça backup ou renomeie a pasta para permitir a instalação limpa."
+  fail "$INSTALL_DIR existe, mas não parece conter o AI-Terminal. Faça backup ou renomeie a pasta."
 fi
 
 mkdir -p "$(dirname "$RUNTIME_DIR")"
