@@ -17,9 +17,15 @@ command -v pkg >/dev/null 2>&1 || fail "Comando pkg não encontrado."
 info "Atualizando Termux e instalando requisitos..."
 pkg update -y
 pkg upgrade -y
-pkg install -y git nodejs-lts rust
+pkg install -y git gh nodejs-lts rust
 
 command -v git >/dev/null 2>&1 || fail "Git não foi instalado."
+command -v gh >/dev/null 2>&1 || fail "GitHub CLI não foi instalado."
+if ! gh auth status >/dev/null 2>&1; then
+  info "Entre na sua conta GitHub para baixar o repositório privado AI-Terminal..."
+  gh auth login
+fi
+gh auth setup-git
 command -v node >/dev/null 2>&1 || fail "Node.js não foi instalado."
 command -v npm >/dev/null 2>&1 || fail "npm não foi instalado."
 command -v cargo >/dev/null 2>&1 || fail "Rust/Cargo não foi instalado."
