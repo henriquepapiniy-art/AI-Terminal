@@ -1,8 +1,8 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
-ROOT="$HOME/AI-Terminal"
-PORT=4173
-if [ -n "$AI_TERMINAL_WEB_PORT" ]; then PORT="$AI_TERMINAL_WEB_PORT"; fi
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+PORT="$(printenv AI_TERMINAL_WEB_PORT 2>/dev/null || true)"
+[[ -n "$PORT" ]] || PORT=4173
 command -v node >/dev/null 2>&1 || { echo "Node.js não encontrado."; exit 1; }
 [[ -f "$ROOT/web/server.mjs" ]] || { echo "AI-Terminal não encontrado em $ROOT."; exit 1; }
 cd "$ROOT"
