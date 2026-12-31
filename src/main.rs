@@ -1,3 +1,4 @@
+use ai_terminal_core::{MemoryStore, Provider, RouterConfig, TaskKind, route};
 use reqwest::Client;
 use serde_json::{Value, json};
 use std::{
@@ -80,6 +81,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("AI_TERMINAL_PROVIDER deve ser 'api' ou 'local'.");
         return Ok(());
     }
+    let decision = route(
+        TaskKind::General,
+        RouterConfig {
+            local_available: provider == "local",
+            cloud_available: provider == "api",
+            prefer_local: provider == "local",
+        },
+    )?;
     let key = env::var("AI_TERMINAL_API_KEY").unwrap_or_default();
     let model = env::var("AI_TERMINAL_MODEL").unwrap_or_default();
     let default_base = if provider == "local" {
@@ -108,7 +117,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         json!({"role":"system","content":"Você é o AI-Terminal, um assistente técnico objetivo. Explique comandos antes de sugerir seu uso. Você não executa comandos nem altera arquivos por conta própria; o usuário controla as ações locais pelos comandos explícitos do aplicativo."}),
     ];
     println!("AI-Terminal 0.1.0 | workspace: {}", root.display());
-    println!("Provedor: {provider} | Modelo: {model} | Endpoint: {base}");
+    println!("Roteador: {:?} ({})", decision.provider, decision.reason);\n    println!("Memória local: {}", data_dir.join("memory.sqlite3").display());\n    println!("Provedor: {provider} | Modelo: {model} | Endpoint: {base}");
     println!("Digite /help para comandos.\n");
     loop {
         let line = input("você> ")?;
@@ -179,7 +188,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             continue;
         }
 
-        history.push(json!({"role":"user","content":line}));
+        history.push(json!({"role":"user","content":line}));\n        memory.save_message("default", "user", &line)?;
         let mut request = client
             .post(&endpoint)
             .json(&json!({"model":model,"messages":history,"temperature":0.4}));
@@ -212,7 +221,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .and_then(Value::as_str)
                 {
                     println!("\nAI> {answer}\n");
-                    history.push(json!({"role":"assistant","content":answer}));
+                    history.push(json!({"role":"assistant","content":answer}));\n                    memory.save_message("default", "assistant", answer)?;
                     if history.len() > 25 {
                         history.drain(1..3);
                     }
