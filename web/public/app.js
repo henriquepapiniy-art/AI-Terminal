@@ -6,12 +6,12 @@ function setStatus(online, text) {
   document.querySelector(".connection").classList.toggle("online", online);
   $("status-text").textContent = text;
   $("provider-status").textContent = online ? "Conectado" : "Não conectado";
-  $("provider-status").style.color = online ? "#57d6a0" : "#e4bd7c";
+  $("provider-status").style.color = online ? "#68c99b" : "#d9b77e";
 }
 function showView(name) {
   document.querySelectorAll(".view").forEach(el => el.classList.toggle("active", el.id === "view-" + name));
   document.querySelectorAll(".nav-item[data-view]").forEach(el => el.classList.toggle("active", el.dataset.view === name));
-  $("page-title").textContent = ({chat:"Conversas",providers:"Provedores",settings:"Configurações"})[name];
+  $("page-title").textContent = ({chat:"Panzer",providers:"Modelos e provedores",settings:"Configurações"})[name];
   $("sidebar").classList.remove("open");
 }
 function addMessage(role, content) {
@@ -20,7 +20,7 @@ function addMessage(role, content) {
   row.className = "message " + role;
   const avatar = document.createElement("div");
   avatar.className = "avatar";
-  avatar.textContent = role === "user" ? "EU" : "AI";
+  avatar.textContent = role === "user" ? "EU" : "P";
   const bubble = document.createElement("div");
   bubble.className = "bubble";
   bubble.textContent = content;
@@ -46,7 +46,7 @@ async function refreshHealth() {
   try {
     const r = await fetch("/api/health");
     const data = await r.json();
-    setStatus(Boolean(data.connected),data.connected ? "FreeLLMAPI conectado" : "FreeLLMAPI desconectado");
+    setStatus(Boolean(data.connected), data.connected ? "FreeLLMAPI conectado" : "FreeLLMAPI desconectado");
     if (data.connected) await loadModels();
   } catch { setStatus(false,"Servidor local indisponível"); }
 }
@@ -57,7 +57,7 @@ async function sendMessage(text) {
   history.push({role:"user",content:text});
   addMessage("user",text);
   $("prompt").value = "";
-  const output = addMessage("assistant","Consultando o modelo...");
+  const output = addMessage("assistant","A Panzer está consultando o modelo...");
   output.classList.add("typing");
   try {
     const response = await fetch("/api/chat",{
@@ -91,12 +91,14 @@ async function loadConfig() {
 }
 document.querySelectorAll(".nav-item[data-view]").forEach(button=>button.addEventListener("click",()=>showView(button.dataset.view)));
 $("menu-button").addEventListener("click",()=>$("sidebar").classList.toggle("open"));
-$("new-chat").addEventListener("click",()=>{
+function resetChat() {
   history.length = 0;
   $("messages").replaceChildren();
   $("welcome").hidden = false;
   showView("chat");
-});
+}
+$("new-chat").addEventListener("click",resetChat);
+$("new-chat-top").addEventListener("click",resetChat);
 $("chat-form").addEventListener("submit",event=>{event.preventDefault();sendMessage($("prompt").value);});
 $("prompt").addEventListener("keydown",event=>{
   if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();$("chat-form").requestSubmit();}
@@ -122,15 +124,17 @@ $("settings-form").addEventListener("submit",async event=>{
 });
 $("clear-key").addEventListener("click",async()=>{
   if(!confirm("Remover a chave unificada salva neste dispositivo?")) return;
-  const r = await fetch("/api/config",{
-    method:"POST",
-    headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({baseUrl:$("base-url").value,clearKey:true})
-  });
-  const data = await r.json();
-  $("api-key").value = "";
-  $("api-key").placeholder = "Cole sua chave unificada aqui";
-  $("settings-message").textContent = data.ok ? "Chave removida." : (data.error || "Falha ao remover.");
-  await refreshHealth();
+  try {
+    const r = await fetch("/api/config",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({baseUrl:$("base-url").value,clearKey:true})
+    });
+    const data = await r.json();
+    $("api-key").value = "";
+    $("api-key").placeholder = "Cole sua chave unificada aqui";
+    $("settings-message").textContent = data.ok ? "Chave removida." : (data.error || "Falha ao remover.");
+    await refreshHealth();
+  } catch(error) { $("settings-message").textContent = error.message; }
 });
 loadConfig().catch(()=>setStatus(false,"Não foi possível carregar a configuração"));
