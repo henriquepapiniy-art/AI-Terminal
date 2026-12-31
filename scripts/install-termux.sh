@@ -1,9 +1,8 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 
-REPO_URL="https://github.com/henriquepapiniy-art/AI-Terminal.git"
-REPO_BRANCH="feat/hybrid-ai-core"
-FREELLMAPI_URL="https://github.com/tashfeenahmed/freellmapi.git"
+REPO_ARCHIVE="https://codeload.github.com/henriquepapiniy-art/AI-Terminal/tar.gz/refs/heads/${branch}"
+FREELLMAPI_ARCHIVE="https://codeload.github.com/tashfeenahmed/freellmapi/tar.gz/refs/heads/main"
 INSTALL_DIR="$HOME/AI-Terminal"
 RUNTIME_DIR="$INSTALL_DIR/.runtime/freellmapi"
 STATE_DIR="$HOME/.local/state/ai-terminal"
@@ -12,21 +11,16 @@ mkdir -p "$STATE_DIR"
 fail() { printf '\n[ERRO] %s\n' "$*" >&2; exit 1; }
 info() { printf '\n[AI-Terminal] %s\n' "$*"; }
 
-[[ -n "$PREFIX" && -d "$PREFIX" ]] || fail "Execute este instalador dentro do Termux."
+[[ -n "${PREFIX:-}" && -d "$PREFIX" ]] || fail "Execute este instalador dentro do Termux."
 command -v pkg >/dev/null 2>&1 || fail "Comando pkg não encontrado."
 
 info "Atualizando Termux e instalando requisitos..."
 pkg update -y
 pkg upgrade -y
-pkg install -y git gh nodejs-lts rust
+pkg install -y curl tar nodejs-lts rust
 
-command -v git >/dev/null 2>&1 || fail "Git não foi instalado."
-command -v gh >/dev/null 2>&1 || fail "GitHub CLI não foi instalado."
-if ! gh auth status >/dev/null 2>&1; then
-  info "Entre na sua conta GitHub para baixar o repositório privado AI-Terminal..."
-  gh auth login
-fi
-gh auth setup-git
+command -v curl >/dev/null 2>&1 || fail "curl não foi instalado."
+command -v tar >/dev/null 2>&1 || fail "tar não foi instalado."
 command -v node >/dev/null 2>&1 || fail "Node.js não foi instalado."
 command -v npm >/dev/null 2>&1 || fail "npm não foi instalado."
 command -v cargo >/dev/null 2>&1 || fail "Rust/Cargo não foi instalado."
@@ -37,27 +31,42 @@ if (( NODE_MAJOR < 22 || (NODE_MAJOR == 22 && NODE_MINOR < 13) )); then
   fail "FreeLLMAPI no Android requer Node.js 22.13 ou superior. Encontrado: $(node --version)"
 fi
 
+download_archive() {
+  local url="$1" destination="$2" label="$3" temp
+  [[ ! -e "$destination" ]] || fail "$destination já existe. Renomeie ou faça backup dessa pasta antes de instalar."
+  temp="$(mktemp -d)"
+  info "Baixando $label sem GitHub CLI e sem autenticação..."
+  if ! curl -fL --retry 3 "$url" -o "$temp/source.tar.gz"; then
+    rm -rf "$temp"
+    fail "Não foi possível baixar $label. Verifique a conexão e se o repositório é público."
+  fi
+  mkdir -p "$destination"
+  if ! tar -xzf "$temp/source.tar.gz" --strip-components=1 -C "$destination"; then
+    rm -rf "$temp" "$destination"
+    fail "Não foi possível extrair $label."
+  fi
+  rm -rf "$temp"
+}
+
 if [[ -d "$INSTALL_DIR/.git" ]]; then
-  [[ "$(git -C "$INSTALL_DIR" remote get-url origin)" == "$REPO_URL" ]] || fail "A pasta $INSTALL_DIR não pertence ao AI-Terminal oficial."
-  info "Atualizando AI-Terminal..."
-  git -C "$INSTALL_DIR" fetch origin "$REPO_BRANCH"\n  git -C "$INSTALL_DIR" checkout "$REPO_BRANCH"\n  git -C "$INSTALL_DIR" pull --ff-only origin "$REPO_BRANCH"
-elif [[ -e "$INSTALL_DIR" ]]; then
-  fail "$INSTALL_DIR existe e não é um clone Git. Renomeie a pasta ou faça backup antes de continuar."
+  info "Atualizando AI-Terminal pelo Git..."
+  git -C "$INSTALL_DIR" fetch origin "feat/hybrid-ai-core"
+  git -C "$INSTALL_DIR" checkout "feat/hybrid-ai-core"
+  git -C "$INSTALL_DIR" pull --ff-only origin "feat/hybrid-ai-core"
+elif [[ ! -d "$INSTALL_DIR" ]]; then
+  download_archive "$REPO_ARCHIVE" "$INSTALL_DIR" "AI-Terminal"
 else
-  info "Baixando AI-Terminal..."
-  gh repo clone "henriquepapiniy-art/AI-Terminal" "$INSTALL_DIR" -- --branch "$REPO_BRANCH"
+  fail "$INSTALL_DIR existe, mas não é um clone Git. Faça backup ou renomeie a pasta para permitir a instalação limpa."
 fi
 
 mkdir -p "$(dirname "$RUNTIME_DIR")"
 if [[ -d "$RUNTIME_DIR/.git" ]]; then
-  [[ "$(git -C "$RUNTIME_DIR" remote get-url origin)" == "$FREELLMAPI_URL" ]] || fail "A pasta FreeLLMAPI existente tem outra origem Git."
-  info "Atualizando FreeLLMAPI..."
+  info "Atualizando FreeLLMAPI pelo Git..."
   git -C "$RUNTIME_DIR" pull --ff-only
-elif [[ -e "$RUNTIME_DIR" ]]; then
-  fail "$RUNTIME_DIR existe e não é um clone Git."
+elif [[ ! -d "$RUNTIME_DIR" ]]; then
+  download_archive "$FREELLMAPI_ARCHIVE" "$RUNTIME_DIR" "FreeLLMAPI"
 else
-  info "Baixando FreeLLMAPI..."
-  git clone "$FREELLMAPI_URL" "$RUNTIME_DIR"
+  fail "$RUNTIME_DIR existe e não é um clone Git."
 fi
 
 info "Instalando dependências do FreeLLMAPI..."
@@ -87,31 +96,29 @@ fi
 info "Compilando o núcleo Rust..."
 (
   cd "$INSTALL_DIR"
-  cargo test --workspace\n  cargo build --release --workspace
+  cargo test --workspace
+  cargo build --release --workspace
 )
 
 start_service() {
-  NAME="$1"
-  DIR="$2"
-  CMD="$3"
-  PID_FILE="$STATE_DIR/$NAME.pid"
-  LOG_FILE="$STATE_DIR/$NAME.log"
-  if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
-    info "$NAME já está em execução."
+  local name="$1" dir="$2" cmd="$3"
+  local pid_file="$STATE_DIR/$name.pid" log_file="$STATE_DIR/$name.log"
+  if [[ -f "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2>/dev/null; then
+    info "$name já está em execução."
     return
   fi
-  rm -f "$PID_FILE"
-  info "Iniciando $NAME..."
+  rm -f "$pid_file"
+  info "Iniciando $name..."
   (
-    cd "$DIR"
-    nohup bash -lc "$CMD" > "$LOG_FILE" 2>&1 < /dev/null &
-    echo "$!" > "$PID_FILE"
+    cd "$dir"
+    nohup bash -lc "$cmd" > "$log_file" 2>&1 < /dev/null &
+    echo "$!" > "$pid_file"
   )
   sleep 3
-  if ! kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
-    rm -f "$PID_FILE"
-    tail -n 50 "$LOG_FILE" 2>/dev/null || true
-    fail "$NAME não iniciou. Consulte o log indicado."
+  if ! kill -0 "$(cat "$pid_file")" 2>/dev/null; then
+    rm -f "$pid_file"
+    tail -n 50 "$log_file" 2>/dev/null || true
+    fail "$name não iniciou. Consulte o log indicado."
   fi
 }
 
