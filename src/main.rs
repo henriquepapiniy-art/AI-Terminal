@@ -201,7 +201,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         history.push(json!({"role":"user","content":line}));
-        memory.save_message("default", "user", &line)?;\n        memory.save_message("default", "user", &line)?;
+        memory.save_message("default", "user", &line)?;
         let mut request = client
             .post(&endpoint)
             .json(&json!({"model":model,"messages":history,"temperature":0.4}));
@@ -235,7 +235,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 {
                     println!("\nAI> {answer}\n");
                     history.push(json!({"role":"assistant","content":answer}));
-                    memory.save_message("default", "assistant", answer)?;\n                    memory.save_message("default", "assistant", answer)?;
+                    memory.save_message("default", "assistant", answer)?;
                     if history.len() > 25 {
                         history.drain(1..3);
                     }
