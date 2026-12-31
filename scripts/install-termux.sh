@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
 
-REPO_ARCHIVE="https://codeload.github.com/henriquepapiniy-art/AI-Terminal/tar.gz/refs/heads/${branch}"
+REPO_ARCHIVE="https://codeload.github.com/henriquepapiniy-art/AI-Terminal/tar.gz/refs/heads/feat/hybrid-ai-core"
 FREELLMAPI_ARCHIVE="https://codeload.github.com/tashfeenahmed/freellmapi/tar.gz/refs/heads/main"
 INSTALL_DIR="$HOME/AI-Terminal"
 RUNTIME_DIR="$INSTALL_DIR/.runtime/freellmapi"
