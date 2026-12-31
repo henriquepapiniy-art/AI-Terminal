@@ -16,7 +16,9 @@ if [[ -d "$DEST/.git" ]]; then
   git -C "$DEST" fetch origin "$BRANCH"
   git -C "$DEST" checkout "$BRANCH"
   git -C "$DEST" pull --ff-only origin "$BRANCH"
-elif [[ ! -d "$DEST" ]]; then
+elif [[ -f "$DEST/Cargo.toml" && -f "$DEST/scripts/install-debian.sh" ]]; then
+  info "Usando os arquivos AI-Terminal já baixados do arquivo público."
+elif [[ ! -e "$DEST" ]]; then
   TMP="$(mktemp -d)"
   info "Baixando o repositório público sem autenticação..."
   curl -fL --retry 3 "$ARCHIVE_URL" -o "$TMP/ai-terminal.tar.gz" || fail "Falha ao baixar o repositório público."
@@ -24,7 +26,7 @@ elif [[ ! -d "$DEST" ]]; then
   tar -xzf "$TMP/ai-terminal.tar.gz" --strip-components=1 -C "$DEST" || fail "Falha ao extrair AI-Terminal."
   rm -rf "$TMP"
 else
-  fail "$DEST existe e não é um clone Git. Faça backup ou renomeie a pasta."
+  fail "$DEST existe e não parece conter o AI-Terminal. Faça backup ou renomeie a pasta."
 fi
 cd "$DEST"
 info "Executando testes do núcleo e compilando AI-Terminal..."
