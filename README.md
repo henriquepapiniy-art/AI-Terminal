@@ -61,3 +61,27 @@ Não coloque chaves no código, no README ou em commits. Configure-as apenas no 
 ## Limitações
 
 A compatibilidade depende do servidor oferecer `/chat/completions` e aceitar o formato de mensagens. Custos, limites e disponibilidade das APIs dependem do provedor e do modelo escolhido.
+
+
+## Interface web local (Termux)
+
+O AI-Terminal inclui uma interface web local, em português, que conversa com os modelos configurados no FreeLLMAPI. A interface própria fica em `web/` e o servidor local em `web/server.mjs`.
+
+Depois de instalar com `bash scripts/install-termux.sh`:
+
+1. Abra o painel FreeLLMAPI em `http://127.0.0.1:5173` e crie a conta local.
+2. Configure os provedores e gere uma chave unificada no FreeLLMAPI.
+3. Abra o AI-Terminal em `http://127.0.0.1:4173`.
+4. Entre em **Configurações**, informe a chave unificada e salve.
+5. Volte para **Conversas** e selecione um modelo disponível.
+
+O servidor web do AI-Terminal escuta somente em `127.0.0.1`. A chave unificada é armazenada em `~/.config/ai-terminal/web-config.json` com permissão de arquivo restrita (0600). O histórico da conversa fica apenas na memória da página e é perdido ao recarregá-la.
+
+Para iniciar apenas a interface AI-Terminal:
+
+```bash
+cd ~/AI-Terminal
+bash scripts/start-web.sh
+```
+
+O painel FreeLLMAPI é um serviço separado e precisa estar em execução para o chat funcionar. A integração usa a API compatível com OpenAI em `http://127.0.0.1:3001/v1`.
