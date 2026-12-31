@@ -3,22 +3,18 @@ set -Eeuo pipefail
 
 REPO_URL="https://github.com/henriquepapiniy-art/AI-Terminal.git"
 FREELLMAPI_URL="https://github.com/tashfeenahmed/freellmapi.git"
-INSTALL_DIR="${AI_TERMINAL_DIR:-$HOME/AI-Terminal}"
+INSTALL_DIR="$HOME/AI-Terminal"
 RUNTIME_DIR="$INSTALL_DIR/.runtime/freellmapi"
-LOG_DIR="$HOME/.local/state/ai-terminal"
-PID_FILE="$LOG_DIR/freellmapi.pid"
-LOG_FILE="$LOG_DIR/freellmapi.log"
+STATE_DIR="$HOME/.local/state/ai-terminal"
+mkdir -p "$STATE_DIR"
 
-fail() {
-  printf '\n[ERRO] %s\n' "$*" >&2
-  exit 1
-}
+fail() { printf '\n[ERRO] %s\n' "$*" >&2; exit 1; }
 info() { printf '\n[AI-Terminal] %s\n' "$*"; }
 
-[[ -n "${PREFIX:-}" && -d "$PREFIX" ]] || fail "Este instalador deve ser executado dentro do Termux."
-command -v pkg >/dev/null 2>&1 || fail "Comando pkg não encontrado. Abra o Termux oficial e tente novamente."
+[[ -n "$PREFIX" && -d "$PREFIX" ]] || fail "Execute este instalador dentro do Termux."
+command -v pkg >/dev/null 2>&1 || fail "Comando pkg não encontrado."
 
-info "Atualizando os pacotes do Termux..."
+info "Atualizando Termux e instalando requisitos..."
 pkg update -y
 pkg upgrade -y
 pkg install -y git nodejs-lts rust
@@ -31,96 +27,117 @@ command -v cargo >/dev/null 2>&1 || fail "Rust/Cargo não foi instalado."
 NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 NODE_MINOR="$(node -p 'Number(process.versions.node.split(".")[1])')"
 if (( NODE_MAJOR < 22 || (NODE_MAJOR == 22 && NODE_MINOR < 13) )); then
-  fail "FreeLLMAPI exige Node.js 22.13 ou superior. Versão encontrada: $(node --version)"
+  fail "FreeLLMAPI no Android requer Node.js 22.13 ou superior. Encontrado: $(node --version)"
 fi
 
-if [[ -e "$INSTALL_DIR" ]]; then
-  [[ -d "$INSTALL_DIR/.git" ]] || fail "$INSTALL_DIR já existe e não é um repositório Git. Defina AI_TERMINAL_DIR para outro caminho."
-  CURRENT_REMOTE="$(git -C "$INSTALL_DIR" remote get-url origin 2>/dev/null || true)"
-  [[ "$CURRENT_REMOTE" == "$REPO_URL" ]] || fail "A pasta $INSTALL_DIR pertence a outro repositório."
-  info "Atualizando o AI-Terminal..."
+if [[ -d "$INSTALL_DIR/.git" ]]; then
+  [[ "$(git -C "$INSTALL_DIR" remote get-url origin)" == "$REPO_URL" ]] || fail "A pasta $INSTALL_DIR não pertence ao AI-Terminal oficial."
+  info "Atualizando AI-Terminal..."
   git -C "$INSTALL_DIR" pull --ff-only
+elif [[ -e "$INSTALL_DIR" ]]; then
+  fail "$INSTALL_DIR existe e não é um clone Git. Renomeie a pasta ou faça backup antes de continuar."
 else
-  info "Baixando o AI-Terminal..."
+  info "Baixando AI-Terminal..."
   git clone "$REPO_URL" "$INSTALL_DIR"
 fi
 
 mkdir -p "$(dirname "$RUNTIME_DIR")"
-if [[ -e "$RUNTIME_DIR" ]]; then
-  [[ -d "$RUNTIME_DIR/.git" ]] || fail "$RUNTIME_DIR existe, mas não é um clone Git do FreeLLMAPI."
-  CURRENT_REMOTE="$(git -C "$RUNTIME_DIR" remote get-url origin 2>/dev/null || true)"
-  [[ "$CURRENT_REMOTE" == "$FREELLMAPI_URL" ]] || fail "A pasta de runtime já pertence a outro repositório."
-  info "Atualizando o FreeLLMAPI..."
+if [[ -d "$RUNTIME_DIR/.git" ]]; then
+  [[ "$(git -C "$RUNTIME_DIR" remote get-url origin)" == "$FREELLMAPI_URL" ]] || fail "A pasta FreeLLMAPI existente tem outra origem Git."
+  info "Atualizando FreeLLMAPI..."
   git -C "$RUNTIME_DIR" pull --ff-only
+elif [[ -e "$RUNTIME_DIR" ]]; then
+  fail "$RUNTIME_DIR existe e não é um clone Git."
 else
-  info "Baixando o FreeLLMAPI..."
+  info "Baixando FreeLLMAPI..."
   git clone "$FREELLMAPI_URL" "$RUNTIME_DIR"
 fi
 
 info "Instalando dependências do FreeLLMAPI..."
 (
   cd "$RUNTIME_DIR"
-  npm install --no-audit --no-fund
+  if ! npm install --no-audit --no-fund; then
+    if npm approve-scripts esbuild >/dev/null 2>&1; then
+      npm install --no-audit --no-fund
+    else
+      echo "O npm bloqueou um script de dependência. Execute: cd \"$RUNTIME_DIR\" && npm approve-scripts esbuild && npm install"
+      exit 1
+    fi
+  fi
 )
 
-info "Compilando o núcleo Rust do AI-Terminal..."
+if [[ ! -f "$RUNTIME_DIR/.env" ]] || ! grep -q '^ENCRYPTION_KEY=' "$RUNTIME_DIR/.env"; then
+  info "Criando chave local de criptografia do FreeLLMAPI..."
+  KEY="$(node -e 'console.log(require("crypto").randomBytes(32).toString("hex"))')"
+  if [[ -f "$RUNTIME_DIR/.env" ]]; then
+    grep -v '^ENCRYPTION_KEY=' "$RUNTIME_DIR/.env" > "$RUNTIME_DIR/.env.tmp" || true
+    mv "$RUNTIME_DIR/.env.tmp" "$RUNTIME_DIR/.env"
+  fi
+  printf 'ENCRYPTION_KEY=%s\nPORT=3001\n' "$KEY" >> "$RUNTIME_DIR/.env"
+  chmod 600 "$RUNTIME_DIR/.env"
+fi
+
+info "Compilando o núcleo Rust..."
 (
   cd "$INSTALL_DIR"
   cargo build --release
 )
 
-mkdir -p "$LOG_DIR"
-if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
-  info "FreeLLMAPI já está em execução."
-else
-  info "Iniciando o painel local do FreeLLMAPI..."
+start_service() {
+  NAME="$1"
+  DIR="$2"
+  CMD="$3"
+  PID_FILE="$STATE_DIR/$NAME.pid"
+  LOG_FILE="$STATE_DIR/$NAME.log"
+  if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
+    info "$NAME já está em execução."
+    return
+  fi
+  rm -f "$PID_FILE"
+  info "Iniciando $NAME..."
   (
-    cd "$RUNTIME_DIR"
-    nohup npm run dev > "$LOG_FILE" 2>&1 < /dev/null &
+    cd "$DIR"
+    nohup bash -lc "$CMD" > "$LOG_FILE" 2>&1 < /dev/null &
     echo "$!" > "$PID_FILE"
   )
-  sleep 4
+  sleep 3
   if ! kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
     rm -f "$PID_FILE"
-    tail -n 60 "$LOG_FILE" 2>/dev/null || true
-    fail "FreeLLMAPI não iniciou. Consulte o log acima."
+    tail -n 50 "$LOG_FILE" 2>/dev/null || true
+    fail "$NAME não iniciou. Consulte o log indicado."
   fi
-fi
+}
 
-if command -v termux-wake-lock >/dev/null 2>&1; then
-  termux-wake-lock || true
-fi
+start_service "freellmapi" "$RUNTIME_DIR" "npm run dev"
+start_service "ai-terminal-web" "$INSTALL_DIR" "node web/server.mjs"
+
+if command -v termux-wake-lock >/dev/null 2>&1; then termux-wake-lock || true; fi
 
 cat <<EOF
 
-========================================================
- AI-Terminal + FreeLLMAPI preparados no Termux
-========================================================
+====================================================
+ AI-Terminal instalado e iniciado
+====================================================
 
-AI-Terminal: $INSTALL_DIR
-FreeLLMAPI:  $RUNTIME_DIR
+Interface AI-Terminal: http://127.0.0.1:4173
+Painel FreeLLMAPI:      http://127.0.0.1:5173
+API FreeLLMAPI:         http://127.0.0.1:3001/v1
 
-Painel local: http://127.0.0.1:5173
-API local:    http://127.0.0.1:3001/v1
+1. Abra o painel FreeLLMAPI e crie sua conta local.
+2. Cadastre os provedores e gere uma chave unificada.
+3. Abra AI-Terminal em http://127.0.0.1:4173.
+4. Entre em Configurações e cole a chave unificada.
 
-Log: $LOG_FILE
-PID: $PID_FILE
+Logs:
+  tail -f "$STATE_DIR/freellmapi.log"
+  tail -f "$STATE_DIR/ai-terminal-web.log"
 
-Para abrir o núcleo Rust:
-  cd "$INSTALL_DIR"
-  ./target/release/ai-terminal
+Para iniciar a interface AI-Terminal novamente:
+  cd "$INSTALL_DIR" && bash scripts/start-web.sh
 
-Para ver o log do painel:
-  tail -f "$LOG_FILE"
+O painel FreeLLMAPI deve ser iniciado separadamente com:
+  cd "$RUNTIME_DIR" && npm run dev
 
-Para parar o processo iniciado por este instalador:
-  kill "$(cat "$PID_FILE")" && rm -f "$PID_FILE"
-
-Na primeira abertura do painel, crie a conta local e configure os provedores.
-Mantenha o painel em localhost; não o exponha diretamente à internet.
-
-ATENÇÃO: o repositório AI-Terminal atual ainda é um cliente CLI Rust.
-O painel web iniciado aqui é o painel do FreeLLMAPI; a interface web
-própria do AI-Terminal será uma etapa separada de desenvolvimento.
-========================================================
+Os serviços escutam apenas em localhost. Não exponha essas portas à internet.
+====================================================
 EOF
