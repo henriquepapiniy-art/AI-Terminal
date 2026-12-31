@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 
 REPO_URL="https://github.com/henriquepapiniy-art/AI-Terminal.git"
+REPO_BRANCH="feat/hybrid-ai-core"
 FREELLMAPI_URL="https://github.com/tashfeenahmed/freellmapi.git"
 INSTALL_DIR="$HOME/AI-Terminal"
 RUNTIME_DIR="$INSTALL_DIR/.runtime/freellmapi"
@@ -39,12 +40,12 @@ fi
 if [[ -d "$INSTALL_DIR/.git" ]]; then
   [[ "$(git -C "$INSTALL_DIR" remote get-url origin)" == "$REPO_URL" ]] || fail "A pasta $INSTALL_DIR não pertence ao AI-Terminal oficial."
   info "Atualizando AI-Terminal..."
-  git -C "$INSTALL_DIR" pull --ff-only
+  git -C "$INSTALL_DIR" fetch origin "$REPO_BRANCH"\n  git -C "$INSTALL_DIR" checkout "$REPO_BRANCH"\n  git -C "$INSTALL_DIR" pull --ff-only origin "$REPO_BRANCH"
 elif [[ -e "$INSTALL_DIR" ]]; then
   fail "$INSTALL_DIR existe e não é um clone Git. Renomeie a pasta ou faça backup antes de continuar."
 else
   info "Baixando AI-Terminal..."
-  git clone "$REPO_URL" "$INSTALL_DIR"
+  gh repo clone "henriquepapiniy-art/AI-Terminal" "$INSTALL_DIR" -- --branch "$REPO_BRANCH"
 fi
 
 mkdir -p "$(dirname "$RUNTIME_DIR")"
@@ -86,7 +87,7 @@ fi
 info "Compilando o núcleo Rust..."
 (
   cd "$INSTALL_DIR"
-  cargo build --release
+  cargo test --workspace\n  cargo build --release --workspace
 )
 
 start_service() {
