@@ -89,20 +89,20 @@ O painel FreeLLMAPI é um serviço separado e precisa estar em execução para o
 
 ## Instalação rápida no Termux (Android)
 
-O repositório é privado: primeiro instale GitHub CLI e autentique sua conta. Depois execute:
+O repositório é público. Não é necessário GitHub CLI, login, token ou autenticação. O primeiro download usa o arquivo TAR público do GitHub, então não depende do Git instalado no Termux.
 
 ```bash
-pkg update -y && pkg install -y git gh && gh auth login && gh repo clone henriquepapiniy-art/AI-Terminal ~/AI-Terminal -- --branch feat/hybrid-ai-core && cd ~/AI-Terminal && bash scripts/install-termux.sh
+pkg update -y && pkg install -y curl tar && mkdir -p ~/AI-Terminal && curl -fL https://codeload.github.com/henriquepapiniy-art/AI-Terminal/tar.gz/refs/heads/feat/hybrid-ai-core | tar -xz --strip-components=1 -C ~/AI-Terminal && cd ~/AI-Terminal && bash scripts/install-termux.sh
 ```
 
-O instalador instala Rust, Node.js e dependências, executa `cargo test --workspace`, compila o núcleo e inicia a interface local. A instalação também prepara o FreeLLMAPI como serviço separado, conforme o script.
+O instalador instala Rust, Node.js e dependências, executa `cargo test --workspace`, compila o núcleo e inicia a interface local. Também baixa o FreeLLMAPI como arquivo público, sem autenticação.
 
 ## Instalação rápida no Debian x86_64 (Compaq)
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git gh && gh auth login && gh repo clone henriquepapiniy-art/AI-Terminal ~/AI-Terminal -- --branch feat/hybrid-ai-core && cd ~/AI-Terminal && bash scripts/install-debian.sh
+sudo apt-get update && sudo apt-get install -y curl tar && mkdir -p ~/AI-Terminal && curl -fL https://codeload.github.com/henriquepapiniy-art/AI-Terminal/tar.gz/refs/heads/feat/hybrid-ai-core | tar -xz --strip-components=1 -C ~/AI-Terminal && cd ~/AI-Terminal && bash scripts/install-debian.sh
 ```
 
 O instalador Debian instala as ferramentas de compilação, executa os testes e compila o binário de release. Depois, execute `source ~/.profile && ai-terminal`. A interface web pode ser iniciada com `cd ~/AI-Terminal && bash scripts/start-web.sh`.
 
-**Nota:** os comandos pressupõem que a conta GitHub autenticada tem acesso ao repositório privado. Nenhuma senha ou token deve ser colocado no comando ou nos arquivos do projeto. O núcleo híbrido atual já oferece roteamento explícito entre provedor local/API e memória SQLite local; ele ainda não carrega modelos por conta própria nem implementa MoE ou busca semântica.
+**Nota:** os instaladores não solicitam login no GitHub nem usam `gh auth`. O núcleo híbrido atual oferece roteamento explícito entre provedor local/API e memória SQLite local; ele ainda não carrega modelos por conta própria nem implementa MoE ou busca semântica.
