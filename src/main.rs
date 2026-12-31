@@ -127,7 +127,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     println!("AI-Terminal 0.1.0 | workspace: {}", root.display());
-    println!("Roteador: {:?} ({})", decision.provider, decision.reason);\n    println!("Memória local: {}", data_dir.join("memory.sqlite3").display());\n    println!("Provedor: {provider} | Modelo: {model} | Endpoint: {base}");
+    println!("Roteador: {:?} ({})", decision.provider, decision.reason);
+    println!("Memória local: {}", data_dir.join("memory.sqlite3").display());
+    println!("Provedor: {provider} | Modelo: {model} | Endpoint: {base}");
     println!("Digite /help para comandos.\n");
     loop {
         let line = input("você> ")?;
