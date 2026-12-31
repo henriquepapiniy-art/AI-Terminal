@@ -1,66 +1,107 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101827">
-<title>AI-Terminal</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111318">
+<title>Panzer · AI-Terminal</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
 </head>
 <body>
 <div class="app-shell">
-<aside class="sidebar" id="sidebar">
-  <div class="brand"><div class="brand-mark">AI</div><div><strong>AI-Terminal</strong><small>LOCAL WORKSPACE</small></div></div>
-  <nav class="nav">
-    <button class="nav-item active" data-view="chat"><span>◫</span> Conversas</button>
-    <button class="nav-item" data-view="providers"><span>⌘</span> Provedores</button>
-  </nav>
-  <div class="sidebar-bottom">
-    <div class="connection"><i id="status-dot"></i><span id="status-text">Verificando conexão</span></div>
-    <button class="nav-item" data-view="settings"><span>⚙</span> Configurações</button>
-    <small class="local-note">Executando neste dispositivo</small>
-  </div>
-</aside>
-<main class="main">
-<header class="topbar">
-  <button class="mobile-brand" id="menu-button" aria-label="Abrir menu">☰</button>
-  <div><span class="eyebrow">ESPAÇO DE TRABALHO</span><h1 id="page-title">Conversas</h1></div>
-  <div class="top-actions"><span class="local-pill"><i></i> LOCAL</span><button class="icon-button" id="new-chat" title="Nova conversa">＋</button></div>
-</header>
-<section class="view active" id="view-chat">
-  <div class="chat-wrap">
-    <div class="welcome" id="welcome">
-      <div class="welcome-symbol">✳</div><p class="eyebrow">AI-TERMINAL · ASSISTENTE</p>
-      <h2>O que vamos <span>construir</span> hoje?</h2><p class="muted">Converse com seus modelos conectados pelo FreeLLMAPI.</p>
-      <div class="suggestions">
-        <button data-prompt="Explique como organizar um projeto Rust para Android.">⌘ <span>Organizar um projeto Rust</span></button>
-        <button data-prompt="Ajude-me a entender um erro de programação.">◇ <span>Investigar um erro</span></button>
-        <button data-prompt="Crie um plano de desenvolvimento em etapas para uma aplicação.">▤ <span>Planejar uma aplicação</span></button>
-      </div>
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="/" aria-label="AI-Terminal início">
+      <div class="brand-mark">P</div>
+      <div><strong>PANZER</strong><small>AI-TERMINAL</small></div>
+    </a>
+    <button class="new-session" id="new-chat"><span>＋</span> Nova sessão</button>
+    <p class="nav-label">WORKSPACE</p>
+    <nav class="nav">
+      <button class="nav-item active" data-view="chat"><span>▤</span> Conversar</button>
+      <button class="nav-item" data-view="providers"><span>⌘</span> Modelos e provedores</button>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="connection"><i id="status-dot"></i><span id="status-text">Verificando conexão</span></div>
+      <button class="nav-item" data-view="settings"><span>⚙</span> Configurações</button>
+      <div class="profile"><div class="profile-avatar">P</div><div><strong>Panzer Agent</strong><small>Agente principal</small></div><span class="profile-menu">···</span></div>
     </div>
-    <div class="messages" id="messages" aria-live="polite"></div>
-    <form class="composer" id="chat-form">
-      <textarea id="prompt" rows="1" placeholder="Escreva sua mensagem..." aria-label="Mensagem"></textarea>
-      <div class="composer-footer"><span>Enter para enviar · Shift + Enter para nova linha</span><div class="composer-actions"><select id="model-select" aria-label="Modelo"><option value="auto">Modelo automático</option></select><button class="send-button" id="send-button" type="submit" aria-label="Enviar">↑</button></div></div>
-    </form>
-    <p class="disclaimer">As respostas podem conter erros. Verifique informações importantes.</p>
-  </div>
-</section>
-<section class="view" id="view-providers">
-  <div class="content-card">
-    <div class="section-heading"><div><p class="eyebrow">ROTEAMENTO DE IA</p><h2>Provedores</h2><p class="muted">Os provedores e as chaves são gerenciados pelo FreeLLMAPI.</p></div><span class="status-tag" id="provider-status">Não conectado</span></div>
-    <div class="provider-row"><div class="provider-icon">F</div><div class="provider-copy"><strong>FreeLLMAPI</strong><span>Gateway local · API compatível com OpenAI</span></div><a href="http://127.0.0.1:5173" target="_blank" rel="noreferrer">Abrir painel ↗</a></div>
-    <p class="hint">Adicione suas chaves de provedores no painel FreeLLMAPI. Depois, gere uma chave unificada e configure-a em AI-Terminal → Configurações.</p>
-  </div>
-</section>
-<section class="view" id="view-settings">
-  <div class="content-card">
-    <p class="eyebrow">CONEXÃO LOCAL</p><h2>Configurações</h2><p class="muted">Informe o endereço do FreeLLMAPI e a chave unificada gerada no painel dele.</p>
-    <form id="settings-form" class="settings-form">
-      <label>Endereço da API<input id="base-url" type="url" value="http://127.0.0.1:3001/v1" required></label>
-      <label>Chave unificada do FreeLLMAPI<input id="api-key" type="password" placeholder="Cole sua chave unificada aqui" autocomplete="off"></label>
-      <p class="hint">A chave fica salva em um arquivo local com permissão restrita. O servidor local a usa para falar com o FreeLLMAPI.</p>
-      <div class="settings-actions"><button class="secondary-button" type="button" id="clear-key">Remover chave salva</button><button class="primary-button" type="submit">Salvar configurações</button></div>
-      <p id="settings-message" class="form-message" role="status"></p>
-    </form>
-  </div>
-</section>
-</main></div>
-</body></html>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="mobile-brand" id="menu-button" aria-label="Abrir menu">☰</button>
+        <div><span class="eyebrow">AI-TERMINAL / WORKSPACE</span><h1 id="page-title">Panzer</h1></div>
+      </div>
+      <div class="top-actions"><span class="runtime-pill"><i></i> LOCAL</span><button class="icon-button" id="new-chat-top" title="Nova sessão">＋</button></div>
+    </header>
+
+    <section class="view active" id="view-chat">
+      <div class="workspace">
+        <div class="chat-column">
+          <div class="welcome" id="welcome">
+            <div class="welcome-symbol">P</div>
+            <p class="eyebrow">AGENTE PRINCIPAL</p>
+            <h2>O que vamos <span>resolver</span> hoje?</h2>
+            <p class="muted">Converse com a Panzer. Ela usa os modelos configurados no seu AI-Terminal.</p>
+            <div class="suggestions">
+              <button data-prompt="Analise a estrutura do meu projeto e sugira melhorias."><b>⌘</b><span><strong>Analisar projeto</strong><small>Entender arquivos e estrutura</small></span></button>
+              <button data-prompt="Ajude-me a investigar este erro e proponha uma correção."><b>◇</b><span><strong>Investigar um erro</strong><small>Diagnóstico e solução</small></span></button>
+              <button data-prompt="Crie um plano de desenvolvimento dividido em etapas."><b>▤</b><span><strong>Planejar uma tarefa</strong><small>Organizar etapas de trabalho</small></span></button>
+            </div>
+          </div>
+          <div class="messages" id="messages" aria-live="polite"></div>
+          <form class="composer" id="chat-form">
+            <textarea id="prompt" rows="1" placeholder="Peça algo à Panzer..." aria-label="Mensagem"></textarea>
+            <div class="composer-footer">
+              <span>Enter para enviar · Shift + Enter para quebrar linha</span>
+              <div class="composer-actions"><select id="model-select" aria-label="Modelo"><option value="auto">Modelo automático</option></select><button class="send-button" id="send-button" type="submit" aria-label="Enviar">↑</button></div>
+            </div>
+          </form>
+          <p class="disclaimer">A execução autônoma de ferramentas ainda está em desenvolvimento. Revise respostas antes de agir.</p>
+        </div>
+
+        <aside class="context-panel">
+          <div class="panel-heading"><span>SESSÃO</span><span class="panel-menu">···</span></div>
+          <div class="agent-card"><div class="agent-icon">P</div><div><strong>Panzer</strong><small>Agente de IA</small></div><span class="agent-state">●</span></div>
+          <div class="panel-divider"></div>
+          <p class="panel-label">INTELIGÊNCIA</p>
+          <div class="detail-row"><span>Gateway remoto</span><strong>FreeLLMAPI</strong></div>
+          <div class="detail-row"><span>Modelo local</span><strong class="muted-value">Não configurado</strong></div>
+          <div class="detail-row"><span>Roteamento</span><strong>Automático*</strong></div>
+          <div class="panel-divider"></div>
+          <p class="panel-label">AGENTE</p>
+          <div class="agent-feature"><span>◷</span><div><strong>Planejamento</strong><small>Próxima etapa de desenvolvimento</small></div></div>
+          <div class="agent-feature"><span>▧</span><div><strong>Memória</strong><small>SQLite no núcleo Rust</small></div></div>
+          <div class="agent-feature"><span>⚒</span><div><strong>Ferramentas</strong><small>Execução controlada em desenvolvimento</small></div></div>
+          <p class="panel-footnote">* O seletor atual envia a conversa ao modelo escolhido no FreeLLMAPI. O roteador híbrido da Panzer será integrado em uma etapa posterior.</p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="view" id="view-providers">
+      <div class="content-card">
+        <div class="section-heading"><div><p class="eyebrow">INTELIGÊNCIA HÍBRIDA</p><h2>Modelos e provedores</h2><p class="muted">Gerencie o gateway remoto e prepare a conexão com um modelo local.</p></div><span class="status-tag" id="provider-status">Não conectado</span></div>
+        <div class="provider-row"><div class="provider-icon">F</div><div class="provider-copy"><strong>FreeLLMAPI</strong><span>Gateway local · API compatível com OpenAI</span></div><a href="http://127.0.0.1:5173" target="_blank" rel="noreferrer">Abrir painel ↗</a></div>
+        <div class="provider-row"><div class="provider-icon local-icon">L</div><div class="provider-copy"><strong>Modelo local</strong><span>Integração planejada via runtime compatível, como llama.cpp ou Ollama</span></div><span class="coming-soon">EM PREPARAÇÃO</span></div>
+        <p class="hint">Configure os provedores remotos no FreeLLMAPI. Depois, gere uma chave unificada e informe-a nas configurações do AI-Terminal.</p>
+      </div>
+    </section>
+
+    <section class="view" id="view-settings">
+      <div class="content-card">
+        <p class="eyebrow">CONFIGURAÇÃO DO GATEWAY</p><h2>Conexão</h2><p class="muted">Informe o endereço local do FreeLLMAPI e a chave unificada gerada no painel.</p>
+        <form id="settings-form" class="settings-form">
+          <label>Endereço da API<input id="base-url" type="url" value="http://127.0.0.1:3001/v1" required></label>
+          <label>Chave unificada do FreeLLMAPI<input id="api-key" type="password" placeholder="Cole sua chave unificada aqui" autocomplete="off"></label>
+          <p class="hint">A chave é armazenada localmente em arquivo com permissão restrita. Ela não é exibida novamente na interface.</p>
+          <div class="settings-actions"><button class="secondary-button" type="button" id="clear-key">Remover chave salva</button><button class="primary-button" type="submit">Salvar configurações</button></div>
+          <p id="settings-message" class="form-message" role="status"></p>
+        </form>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>
