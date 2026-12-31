@@ -74,13 +74,29 @@ fi
 info "Instalando dependências do FreeLLMAPI..."
 (
   cd "$RUNTIME_DIR"
-  if ! npm install --no-audit --no-fund; then
-    if npm approve-scripts esbuild >/dev/null 2>&1; then
-      npm install --no-audit --no-fund
-    else
-      echo "O npm bloqueou um script de dependência. Execute: cd \"$RUNTIME_DIR\" && npm approve-scripts esbuild && npm install"
-      exit 1
+  npm config set fetch-retries 5
+  npm config set fetch-retry-mintimeout 20000
+  npm config set fetch-retry-maxtimeout 120000
+  npm config set fetch-timeout 120000
+
+  installed=0
+  for attempt in 1 2 3; do
+    info "npm install: tentativa $attempt de 3..."
+    if npm install --no-audit --no-fund; then
+      installed=1
+      break
     fi
+    if (( attempt < 3 )); then
+      echo "A instalação falhou; aguardando 10 segundos antes de tentar novamente..."
+      sleep 10
+    fi
+  done
+
+  if (( installed == 0 )); then
+    echo "Falha ao baixar dependências após 3 tentativas. Isso pode ser uma interrupção de rede (ECONNRESET)."
+    echo "Verifique a conexão e tente novamente com:"
+    echo "cd \"$RUNTIME_DIR\" && npm install --no-audit --no-fund"
+    exit 1
   fi
 )
 
