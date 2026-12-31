@@ -1,4 +1,4 @@
-use ai_terminal_core::{MemoryStore, Provider, RouterConfig, TaskKind, route};
+use ai_terminal_core::{MemoryStore, RouterConfig, TaskKind, route};
 use reqwest::Client;
 use serde_json::{Value, json};
 use std::{
@@ -121,6 +121,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut history: Vec<Value> = vec![
         json!({"role":"system","content":"Você é o AI-Terminal, um assistente técnico objetivo. Explique comandos antes de sugerir seu uso. Você não executa comandos nem altera arquivos por conta própria; o usuário controla as ações locais pelos comandos explícitos do aplicativo."}),
     ];
+    for message in memory.recent("default", 24)? {
+        if ["user", "assistant"].contains(&message.role.as_str()) {
+            history.push(json!({"role": message.role, "content": message.content}));
+        }
+    }
     println!("AI-Terminal 0.1.0 | workspace: {}", root.display());
     println!("Roteador: {:?} ({})", decision.provider, decision.reason);\n    println!("Memória local: {}", data_dir.join("memory.sqlite3").display());\n    println!("Provedor: {provider} | Modelo: {model} | Endpoint: {base}");
     println!("Digite /help para comandos.\n");
